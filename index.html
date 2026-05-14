@@ -1,0 +1,576 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:var(--font-sans,sans-serif);background:transparent;color:var(--color-text-primary,#1a1a1a);overflow:hidden;user-select:none}
+#toolbar{display:flex;align-items:center;gap:6px;padding:8px 12px;border-bottom:0.5px solid var(--color-border-tertiary,#e0e0e0);flex-wrap:wrap;background:var(--color-background-primary,#fff);position:relative;z-index:10}
+.tb-btn{font-size:12px;padding:4px 10px;border:0.5px solid var(--color-border-secondary,#ccc);border-radius:6px;background:var(--color-background-primary,#fff);color:var(--color-text-primary,#1a1a1a);cursor:pointer;white-space:nowrap}
+.tb-btn:hover{background:var(--color-background-secondary,#f5f5f5)}
+.tb-btn.active{background:#E6F1FB;border-color:#185FA5;color:#185FA5}
+.tb-btn.restore{background:#FFF8E6;border-color:#854F0B;color:#854F0B;display:none}
+.tb-btn.restore:hover{background:#FAEEDA}
+#canvas-wrap{width:100%;height:calc(100vh - 45px);overflow:hidden;position:relative;background:var(--color-background-tertiary,#f8f8f8)}
+#canvas{position:absolute;top:0;left:0;transform-origin:0 0}
+svg#lines{position:absolute;top:0;left:0;pointer-events:none;overflow:visible}
+svg#lines-interactive{position:absolute;top:0;left:0;overflow:visible}
+#summary-card{position:absolute;top:12px;right:12px;background:var(--color-background-primary,#fff);border:1px solid #B5D4F4;border-radius:12px;padding:12px 16px;min-width:190px;z-index:40;box-shadow:0 2px 12px rgba(24,95,165,0.10);display:none}
+#summary-card .sc-title{font-size:10px;font-weight:500;color:#185FA5;letter-spacing:0.05em;margin-bottom:8px}
+.sc-row{display:flex;align-items:center;gap:8px;margin-bottom:6px}
+.sc-row:last-child{margin-bottom:0}
+.sc-icon{width:28px;height:28px;border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:14px;flex-shrink:0}
+.sc-icon.cost{background:#E6F1FB}.sc-icon.date{background:#E1F5EE}.sc-icon.hrs{background:#FAEEDA}
+.sc-val{font-size:14px;font-weight:500;color:var(--color-text-primary,#1a1a1a);line-height:1.2}
+.sc-sub{font-size:10px;color:var(--color-text-secondary,#666)}
+.node{position:absolute;width:144px;min-height:56px;border-radius:8px;border:1px solid #185FA5;background:#E6F1FB;cursor:grab;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:6px 28px 6px 28px}
+.node:active{cursor:grabbing}
+.node.selected{outline:2px solid #0C447C;outline-offset:1px}
+.node.link-source{outline:2px dashed #854F0B;outline-offset:2px}
+.node-label{font-size:12px;font-weight:500;text-align:center;word-break:break-word;line-height:1.3;width:100%;pointer-events:none}
+.node-badge{font-size:9px;text-align:center;opacity:0.8;width:100%;line-height:1.4;margin-top:2px;pointer-events:none}
+.btn-add,.btn-col{position:absolute;top:50%;transform:translateY(-50%);width:18px;height:18px;border-radius:50%;border:1px solid currentColor;background:inherit;display:flex;align-items:center;justify-content:center;font-size:13px;cursor:pointer;line-height:1}
+.btn-add{right:-10px}
+.btn-col{left:-10px}
+#ctx{display:none;position:fixed;background:var(--color-background-primary,#fff);border:0.5px solid var(--color-border-secondary,#ccc);border-radius:8px;padding:4px;z-index:500;min-width:160px;box-shadow:0 4px 16px rgba(0,0,0,0.15)}
+#ctx button{display:block;width:100%;text-align:right;padding:7px 12px;font-size:12px;border:none;background:transparent;cursor:pointer;color:var(--color-text-primary,#1a1a1a);border-radius:4px}
+#ctx button:hover{background:var(--color-background-secondary,#f5f5f5)}
+#ctx hr{border:none;border-top:0.5px solid #e0e0e0;margin:3px 0}
+.clr-row{display:flex;gap:4px;padding:5px 10px;align-items:center;flex-wrap:wrap}
+.sw{width:16px;height:16px;border-radius:3px;border:0.5px solid #ccc;cursor:pointer;flex-shrink:0}
+.sw:hover{outline:2px solid #185FA5;outline-offset:1px}
+#meta-overlay{display:none;position:fixed;inset:0;background:rgba(0,0,0,0.45);z-index:700}
+#meta-panel{display:none;position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);width:300px;max-height:85vh;background:var(--color-background-primary,#fff);border:0.5px solid #ccc;border-radius:14px;z-index:800;padding:20px 18px;flex-direction:column;gap:12px;box-shadow:0 8px 32px rgba(0,0,0,0.22);overflow-y:auto}
+#meta-panel.open{display:flex}
+#meta-panel h3{font-size:14px;font-weight:500}
+#meta-panel label{font-size:11px;color:#666;display:block;margin-bottom:4px}
+#meta-panel input{width:100%;font-size:13px;padding:6px 8px;border:0.5px solid #ccc;border-radius:6px;background:var(--color-background-primary,#fff);color:var(--color-text-primary,#1a1a1a)}
+#meta-panel input:focus{outline:none;border-color:#185FA5}
+.save-btn{padding:7px;font-size:13px;border:none;border-radius:6px;background:#185FA5;color:#fff;cursor:pointer;font-weight:500}
+.save-btn:hover{background:#0C447C}
+.cls-btn{padding:7px;font-size:13px;border:0.5px solid #ccc;border-radius:6px;background:transparent;color:var(--color-text-primary,#1a1a1a);cursor:pointer}
+.btn-row{display:flex;gap:8px}
+.hrs-row{display:flex;gap:6px}
+.hrs-row>div{flex:1}
+.input-hint{font-size:10px;color:#aaa;margin-top:2px}
+#meta-info{font-size:11px;color:#666;line-height:1.8;background:var(--color-background-secondary,#f5f5f5);border-radius:8px;padding:10px 12px;display:none}
+#meta-info b{color:var(--color-text-primary,#1a1a1a);font-weight:500}
+#ined{display:none;position:fixed;z-index:900;border:1.5px solid #185FA5;border-radius:6px;padding:3px 6px;font-size:12px;background:#fff;color:#1a1a1a;outline:none;text-align:center}
+#zoom-hint{position:absolute;bottom:10px;left:50%;transform:translateX(-50%);font-size:11px;color:#aaa;pointer-events:none}
+#save-indicator{position:absolute;bottom:10px;right:12px;font-size:10px;color:#aaa;pointer-events:none;transition:opacity 0.4s}
+</style>
+</head>
+<body>
+
+<div id="toolbar">
+  <button class="tb-btn" id="add-root-btn">+ مهمة رئيسية</button>
+  <button class="tb-btn" id="auto-layout-btn">↻ ترتيب تلقائي</button>
+  <button class="tb-btn active" id="link-btn">🔗 ربط صندوقين</button>
+  <span style="color:#ccc">|</span>
+  <button class="tb-btn" id="zoom-in-btn">+</button>
+  <button class="tb-btn" id="zoom-out-btn">−</button>
+  <button class="tb-btn" id="reset-zoom-btn">100%</button>
+  <span style="color:#ccc">|</span>
+  <button class="tb-btn" id="export-btn">تصدير JSON</button>
+  <button class="tb-btn" id="import-trigger">استيراد JSON</button>
+  <input type="file" id="fimp" accept=".json" style="display:none">
+  <span style="color:#ccc">|</span>
+  <button class="tb-btn" id="copy-btn" title="انسخ البيانات واحفظها في مكان آمن">📋 نسخ البيانات</button>
+  <button class="tb-btn restore" id="restore-btn">↩ لصق واسترجاع</button>
+</div>
+
+<div id="canvas-wrap">
+  <div id="canvas">
+    <svg id="lines-interactive" style="position:absolute;top:0;left:0;overflow:visible;z-index:2"></svg>
+    <svg id="lines" style="position:absolute;top:0;left:0;overflow:visible;z-index:1"></svg>
+  </div>
+  <div id="summary-card">
+    <div class="sc-title">ملخص المشروع</div>
+    <div class="sc-row"><div class="sc-icon cost">💰</div><div><div class="sc-val" id="sc-cost">—</div><div class="sc-sub">إجمالي التكلفة</div></div></div>
+    <div class="sc-row"><div class="sc-icon date">📅</div><div><div class="sc-val" id="sc-dates">—</div><div class="sc-sub">النطاق الزمني</div></div></div>
+    <div class="sc-row"><div class="sc-icon hrs">⏱</div><div><div class="sc-val" id="sc-hrs">—</div><div class="sc-sub">إجمالي الساعات</div></div></div>
+  </div>
+  <div id="zoom-hint">Ctrl+scroll للتكبير · اسحب الخلفية للتنقل</div>
+  <div id="save-indicator"></div>
+</div>
+
+<div id="ctx">
+  <button id="ctx-add">+ إضافة فرع</button>
+  <button id="ctx-edit">✎ تعديل الاسم</button>
+  <button id="ctx-meta">📋 تكلفة / تاريخ / ساعات</button>
+  <button id="ctx-del-link" style="display:none;color:#854F0B">🔗 حذف روابط يدوية</button>
+  <hr>
+  <button id="ctx-del" style="color:#A32D2D">× حذف</button>
+  <hr>
+  <div class="clr-row">
+    <span style="font-size:10px;color:#666">لون:</span>
+    <div class="sw" style="background:#E6F1FB" data-bg="#E6F1FB" data-sk="#185FA5"></div>
+    <div class="sw" style="background:#EAF3DE" data-bg="#EAF3DE" data-sk="#3B6D11"></div>
+    <div class="sw" style="background:#FAEEDA" data-bg="#FAEEDA" data-sk="#854F0B"></div>
+    <div class="sw" style="background:#EEEDFE" data-bg="#EEEDFE" data-sk="#534AB7"></div>
+    <div class="sw" style="background:#E1F5EE" data-bg="#E1F5EE" data-sk="#0F6E56"></div>
+    <div class="sw" style="background:#FCEBEB" data-bg="#FCEBEB" data-sk="#A32D2D"></div>
+    <div class="sw" style="background:#FBEAF0" data-bg="#FBEAF0" data-sk="#993556"></div>
+    <div class="sw" style="background:#F1EFE8" data-bg="#F1EFE8" data-sk="#5F5E5A"></div>
+  </div>
+  <button id="ctx-clr-branch" style="font-size:11px;color:#666">↳ تطبيق على الفرع كله</button>
+</div>
+
+<div id="meta-overlay"></div>
+<div id="meta-panel">
+  <h3 id="meta-title">تكلفة / تاريخ / ساعات</h3>
+  <div><label>💰 التكلفة</label><input id="mc" type="text" inputmode="decimal" placeholder="مثال: 150"></div>
+  <div><label>📅 تاريخ البدء</label><input id="ms" type="text" inputmode="numeric" placeholder="يوم-شهر-سنة"></div>
+  <div><label>📅 تاريخ الانتهاء</label><input id="me" type="text" inputmode="numeric" placeholder="يوم-شهر-سنة"></div>
+  <div><label>⏱ المدة</label>
+    <div class="hrs-row">
+      <div><input id="mh" type="text" inputmode="decimal" placeholder="ساعات"><div class="input-hint">مثال: 2</div></div>
+      <div><input id="mm" type="text" inputmode="decimal" placeholder="دقائق"><div class="input-hint">مثال: 20</div></div>
+    </div>
+  </div>
+  <div class="btn-row">
+    <button class="cls-btn" style="flex:1" id="meta-cancel">إلغاء</button>
+    <button class="save-btn" style="flex:2" id="meta-save">حفظ</button>
+  </div>
+  <div id="meta-info"></div>
+</div>
+
+<input id="ined" type="text">
+
+<!-- paste dialog -->
+<div id="paste-overlay" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.5);z-index:900;align-items:center;justify-content:center">
+  <div style="background:#fff;border-radius:14px;padding:20px;width:320px;display:flex;flex-direction:column;gap:12px;box-shadow:0 8px 32px rgba(0,0,0,0.25)">
+    <div style="font-size:14px;font-weight:500">الصق البيانات المنسوخة</div>
+    <textarea id="paste-ta" rows="6" style="width:100%;font-size:11px;border:0.5px solid #ccc;border-radius:6px;padding:6px;resize:vertical;direction:ltr" placeholder='{ "nodes": ... }'></textarea>
+    <div style="display:flex;gap:8px">
+      <button id="paste-cancel" style="flex:1;padding:7px;border:0.5px solid #ccc;border-radius:6px;background:transparent;cursor:pointer">إلغاء</button>
+      <button id="paste-submit" style="flex:2;padding:7px;border:none;border-radius:6px;background:#185FA5;color:#fff;cursor:pointer;font-weight:500">استرجاع</button>
+    </div>
+  </div>
+</div>
+
+<!-- data copy dialog (fallback) -->
+<div id="data-overlay" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.5);z-index:900;align-items:center;justify-content:center">
+  <div style="background:#fff;border-radius:14px;padding:20px;width:320px;display:flex;flex-direction:column;gap:12px;box-shadow:0 8px 32px rgba(0,0,0,0.25)">
+    <div style="font-size:14px;font-weight:500">انسخ هذه البيانات واحفظها</div>
+    <textarea id="data-ta" rows="6" style="width:100%;font-size:11px;border:0.5px solid #ccc;border-radius:6px;padding:6px;resize:vertical;direction:ltr;background:#f5f5f5" readonly></textarea>
+    <button id="data-close" style="padding:7px;border:0.5px solid #ccc;border-radius:6px;background:transparent;cursor:pointer">إغلاق</button>
+  </div>
+</div>
+
+<script>
+// ── state ──
+const DEF={bg:'#E6F1FB',sk:'#185FA5'};
+const NW=144,NH=56;
+let nodes={},edges=[],manualLinks=[];
+let nid=0,selId=null,ctxId=null,metaId=null,editId=null,editOld='';
+let pendBg=DEF.bg,pendSk=DEF.sk;
+let linkMode=false,linkSource=null;
+let zoom=1,panX=0,panY=0;
+let isPanning=false,panStart={x:0,y:0};
+let saveTimer=null;
+
+// ── helpers ──
+function toW(s){return String(s).replace(/[٠-٩]/g,d=>d.charCodeAt(0)-1632).replace(/[۰-۹]/g,d=>d.charCodeAt(0)-1776);}
+function parseNum(s){return parseFloat(toW(s||''))||0;}
+function parseDate(s){s=toW(s||'').trim();if(!s)return'';const m=s.match(/^(\d{1,2})[-\/](\d{1,2})[-\/](\d{2,4})$/);if(!m)return'';const y=m[3].length===2?'20'+m[3]:m[3];return y+'-'+m[2].padStart(2,'0')+'-'+m[1].padStart(2,'0');}
+function fmtD(iso){if(!iso)return'';const p=iso.split('-');return p[2]+'/'+p[1];}
+function isoToInput(iso){if(!iso)return'';const p=iso.split('-');return p[2]+'-'+p[1]+'-'+p[0];}
+function fmtHrs(m){if(!m)return'';const h=Math.floor(m/60),mn=Math.round(m%60);return h+(mn?':'+String(mn).padStart(2,'0'):'')+'س';}
+
+// ── node model ──
+function mkNode(lbl,x,y){
+  const id=++nid;
+  nodes[id]={id,lbl,x,y,bg:DEF.bg,sk:DEF.sk,cost:0,sd:'',ed:'',mins:0};
+  return nodes[id];
+}
+
+// ── tree helpers ──
+function children(id){return edges.filter(e=>e.p===id).map(e=>e.c);}
+function parent(id){const e=edges.find(e=>e.c===id);return e?e.p:null;}
+function allDescendants(id,res=[]){children(id).forEach(c=>{res.push(c);allDescendants(c,res);});return res;}
+function roots(){const ch=new Set(edges.map(e=>e.c));return Object.keys(nodes).map(Number).filter(id=>!ch.has(id));}
+
+// ── aggregation ──
+function sumCost(id){return(nodes[id]?.cost||0)+children(id).reduce((s,c)=>s+sumCost(c),0);}
+function sumMins(id){return(nodes[id]?.mins||0)+children(id).reduce((s,c)=>s+sumMins(c),0);}
+function allDates(id,r=[]){const n=nodes[id];if(!n)return r;if(n.sd)r.push(n.sd);if(n.ed)r.push(n.ed);children(id).forEach(c=>allDates(c,r));return r;}
+
+// ── layout ──
+function subW(id){const ch=children(id);if(!ch.length)return NW;return Math.max(NW,ch.reduce((s,c)=>s+subW(c)+30,0)-30);}
+function layoutFrom(id,x,y){
+  const ch=children(id);nodes[id].x=x;nodes[id].y=y;
+  if(!ch.length)return;
+  const total=ch.reduce((s,c)=>s+subW(c)+30,0)-30;
+  let cx=x+NW/2-total/2;
+  ch.forEach(c=>{const sw=subW(c);layoutFrom(c,cx+sw/2-NW/2,y+NH+76);cx+=sw+30;});
+}
+function autoLayout(){
+  const rs=roots();let cx=50;
+  rs.forEach(r=>{layoutFrom(r,cx,50);cx+=subW(r)+60;});
+  renderAll();
+}
+
+// ── canvas zoom/pan ──
+const canvasEl=document.getElementById('canvas');
+const wrap=document.getElementById('canvas-wrap');
+
+function applyTransform(){canvasEl.style.transform=`translate(${panX}px,${panY}px) scale(${zoom})`;}
+function zoomBy(f,cx,cy){
+  const rect=wrap.getBoundingClientRect();
+  const ox=cx??rect.width/2,oy=cy??rect.height/2;
+  panX=(panX-ox)*f+ox;panY=(panY-oy)*f+oy;zoom*=f;applyTransform();
+}
+function resetZoom(){zoom=1;panX=0;panY=0;applyTransform();}
+
+wrap.addEventListener('wheel',e=>{
+  if(e.ctrlKey||e.metaKey){e.preventDefault();zoomBy(e.deltaY<0?1.1:0.9,e.clientX-wrap.getBoundingClientRect().left,e.clientY-wrap.getBoundingClientRect().top);}
+},{passive:false});
+wrap.addEventListener('mousedown',e=>{
+  if(e.target===wrap||e.target===canvasEl||e.target.id==='lines'||e.target.id==='lines-interactive'){
+    isPanning=true;panStart={x:e.clientX-panX,y:e.clientY-panY};wrap.style.cursor='grabbing';
+  }
+});
+wrap.addEventListener('mousemove',e=>{if(isPanning){panX=e.clientX-panStart.x;panY=e.clientY-panStart.y;applyTransform();}});
+wrap.addEventListener('mouseup',()=>{isPanning=false;wrap.style.cursor='';});
+
+// ── render ──
+function renderAll(){
+  document.querySelectorAll('.node').forEach(el=>el.remove());
+  Object.values(nodes).forEach(n=>createNodeEl(n));
+  drawLines();
+  updateSummary();
+  scheduleSave();
+}
+
+function createNodeEl(n){
+  const div=document.createElement('div');
+  div.className='node'+(n.id===selId?' selected':'')+(linkMode&&n.id===linkSource?' link-source':'');
+  div.id='node-'+n.id;
+  div.style.cssText=`left:${n.x}px;top:${n.y}px;background:${n.bg};border-color:${n.sk};color:${n.sk}`;
+
+  const lbl=document.createElement('div');lbl.className='node-label';
+  let t=n.lbl;if(t.length>24)t=t.slice(0,23)+'…';
+  lbl.textContent=t;div.appendChild(lbl);
+
+  const ac=sumCost(n.id),am=sumMins(n.id),dates=allDates(n.id,[]).sort();
+  const l1=[],l2=[];
+  if(ac>0)l1.push('💰'+ac.toLocaleString());
+  if(am>0)l1.push('⏱'+fmtHrs(am));
+  if(dates.length>=2)l2.push('📅'+fmtD(dates[0])+'→'+fmtD(dates[dates.length-1]));
+  else if(dates.length===1)l2.push('📅'+fmtD(dates[0]));
+  if(l1.length||l2.length){
+    const b=document.createElement('div');b.className='node-badge';
+    b.textContent=[...l1,...l2].join('  ');div.appendChild(b);
+  }
+
+  const plus=document.createElement('div');plus.className='btn-add';plus.textContent='+';
+  plus.style.cssText=`color:${n.sk};border-color:${n.sk};background:${n.bg}`;
+  plus.addEventListener('click',e=>{e.stopPropagation();addChild(n.id);});
+  div.appendChild(plus);
+
+  if(children(n.id).length){
+    const minus=document.createElement('div');minus.className='btn-col';minus.textContent='−';
+    minus.style.cssText=`color:${n.sk};border-color:${n.sk};background:${n.bg}`;
+    minus.addEventListener('mousedown',e=>e.stopPropagation());
+    minus.addEventListener('click',e=>{e.stopPropagation();toggleCollapse(n.id);});
+    div.appendChild(minus);
+  }
+
+  div.addEventListener('mousedown',e=>startDrag(e,n.id));
+  div.addEventListener('dblclick',e=>{e.stopPropagation();begEd(n.id);});
+  div.addEventListener('contextmenu',e=>{e.preventDefault();e.stopPropagation();openCtx(n.id,e.clientX,e.clientY);});
+  div.addEventListener('click',e=>{
+    e.stopPropagation();
+    if(linkMode){handleLinkClick(n.id);return;}
+    selId=n.id;closeCtx();renderAll();
+  });
+  canvasEl.appendChild(div);
+}
+
+const collapsed=new Set();
+function toggleCollapse(id){collapsed.has(id)?collapsed.delete(id):collapsed.add(id);renderAll();}
+function isVisible(id){let p=parent(id);while(p!=null){if(collapsed.has(p))return false;p=parent(p);}return true;}
+
+// ── drag ──
+let dragging=null,dragOff={x:0,y:0};
+function startDrag(e,id){
+  if(e.button!==0||linkMode)return;
+  e.stopPropagation();dragging=id;
+  const n=nodes[id];
+  dragOff={x:(e.clientX-panX)/zoom-n.x,y:(e.clientY-panY)/zoom-n.y};
+  document.addEventListener('mousemove',onDrag);
+  document.addEventListener('mouseup',endDrag);
+}
+function onDrag(e){
+  if(!dragging)return;
+  const n=nodes[dragging];n.x=(e.clientX-panX)/zoom-dragOff.x;n.y=(e.clientY-panY)/zoom-dragOff.y;
+  const el=document.getElementById('node-'+dragging);
+  if(el){el.style.left=n.x+'px';el.style.top=n.y+'px';}drawLines();
+}
+function endDrag(){
+  if(dragging){scheduleSave();}
+  dragging=null;document.removeEventListener('mousemove',onDrag);document.removeEventListener('mouseup',endDrag);
+}
+
+// ── lines ──
+function nodeCtr(id){const n=nodes[id];if(!n)return{x:0,y:0};return{x:n.x+NW/2,y:n.y+NH/2};}
+function nodeBot(id){const n=nodes[id];if(!n)return{x:0,y:0};return{x:n.x+NW/2,y:n.y+NH};}
+function nodeTop(id){const n=nodes[id];if(!n)return{x:0,y:0};return{x:n.x+NW/2,y:n.y};}
+
+function drawLines(){
+  const svg=document.getElementById('lines');svg.innerHTML='';
+  const isvg=document.getElementById('lines-interactive');isvg.innerHTML='';
+  edges.forEach(({p,c})=>{
+    if(!isVisible(c)||collapsed.has(p))return;
+    const a=nodeBot(p),b=nodeTop(c);const mid=(a.y+b.y)/2;
+    const path=`M${a.x},${a.y} C${a.x},${mid} ${b.x},${mid} ${b.x},${b.y}`;
+    const el=document.createElementNS('http://www.w3.org/2000/svg','path');
+    el.setAttribute('d',path);el.setAttribute('fill','none');
+    el.setAttribute('stroke',nodes[p]?.sk||DEF.sk);el.setAttribute('stroke-width','1.5');
+    svg.appendChild(el);
+  });
+  manualLinks.forEach((lk,i)=>{
+    const a=nodeCtr(lk.a),b=nodeCtr(lk.b);
+    const el=document.createElementNS('http://www.w3.org/2000/svg','line');
+    el.setAttribute('x1',a.x);el.setAttribute('y1',a.y);el.setAttribute('x2',b.x);el.setAttribute('y2',b.y);
+    el.setAttribute('stroke','#854F0B');el.setAttribute('stroke-width','1.5');el.setAttribute('stroke-dasharray','5,3');el.style.cursor='pointer';
+    el.addEventListener('click',()=>{manualLinks.splice(i,1);drawLines();scheduleSave();});
+    isvg.appendChild(el);
+    const mx=(a.x+b.x)/2,my=(a.y+b.y)/2;
+    const xel=document.createElementNS('http://www.w3.org/2000/svg','text');
+    xel.setAttribute('x',mx);xel.setAttribute('y',my);xel.setAttribute('text-anchor','middle');
+    xel.setAttribute('dominant-baseline','middle');xel.setAttribute('font-size','12');
+    xel.setAttribute('fill','#A32D2D');xel.setAttribute('cursor','pointer');xel.textContent='×';
+    xel.addEventListener('click',()=>{manualLinks.splice(i,1);drawLines();scheduleSave();});
+    isvg.appendChild(xel);
+  });
+}
+
+// ── link mode ──
+function toggleLinkMode(){
+  linkMode=!linkMode;linkSource=null;
+  document.getElementById('link-btn').classList.toggle('active',linkMode);
+  wrap.style.cursor=linkMode?'crosshair':'';renderAll();
+}
+function handleLinkClick(id){
+  if(!linkSource){linkSource=id;renderAll();}
+  else{if(linkSource!==id)manualLinks.push({a:linkSource,b:id});linkSource=null;toggleLinkMode();}
+}
+
+// ── tree ops ──
+function addRoot(){
+  const n=mkNode('مهمة رئيسية',80+Math.random()*60,80);
+  renderAll();setTimeout(()=>begEd(n.id),60);
+}
+function addChild(pid){
+  const p=nodes[pid];if(!p)return;
+  collapsed.delete(pid);
+  const c=mkNode('مهمة',p.x+NW+40,p.y);
+  c.bg=p.bg;c.sk=p.sk;
+  edges.push({p:pid,c:c.id});
+  const ch=children(pid),idx=ch.indexOf(c.id);
+  c.x=p.x+(idx-Math.floor(ch.length/2))*(NW+30);
+  c.y=p.y+NH+76;
+  renderAll();setTimeout(()=>begEd(c.id),60);
+}
+
+// ── inline edit ──
+const inedEl=document.getElementById('ined');
+function begEd(id){
+  const n=nodes[id];if(!n)return;
+  const el=document.getElementById('node-'+id);if(!el)return;
+  const rect=el.getBoundingClientRect();
+  inedEl.style.cssText=`display:block;left:${rect.left}px;top:${rect.top+rect.height/2-12}px;width:${rect.width}px`;
+  inedEl.value=n.lbl;editId=id;editOld=n.lbl;inedEl.focus();inedEl.select();
+}
+inedEl.addEventListener('blur',()=>{if(editId===null)return;const n=nodes[editId];if(n)n.lbl=inedEl.value.trim()||editOld;inedEl.style.display='none';editId=null;renderAll();});
+inedEl.addEventListener('keydown',e=>{if(e.key==='Enter')inedEl.blur();if(e.key==='Escape'){inedEl.style.display='none';editId=null;}});
+
+// ── context menu ──
+const ctxEl=document.getElementById('ctx');
+function openCtx(id,x,y){
+  ctxId=id;selId=id;ctxEl.style.cssText=`display:block;left:${x}px;top:${y}px`;
+  const hasLinks=manualLinks.some(l=>l.a===id||l.b===id);
+  document.getElementById('ctx-del-link').style.display=hasLinks?'block':'none';
+  renderAll();
+}
+function closeCtx(){ctxEl.style.display='none';ctxId=null;}
+
+document.getElementById('ctx-add').onclick=()=>{if(!ctxId)return;const id=ctxId;closeCtx();addChild(id);};
+document.getElementById('ctx-edit').onclick=()=>{if(!ctxId)return;const id=ctxId;closeCtx();begEd(id);};
+document.getElementById('ctx-del').onclick=()=>{
+  if(!ctxId)return;
+  const desc=allDescendants(ctxId);
+  [ctxId,...desc].forEach(id=>{delete nodes[id];collapsed.delete(id);});
+  edges=edges.filter(e=>e.p!==ctxId&&e.c!==ctxId&&!desc.includes(e.p)&&!desc.includes(e.c));
+  manualLinks=manualLinks.filter(l=>l.a!==ctxId&&l.b!==ctxId&&!desc.includes(l.a)&&!desc.includes(l.b));
+  if(selId===ctxId)selId=null;closeCtx();renderAll();
+};
+document.getElementById('ctx-del-link').onclick=()=>{if(!ctxId)return;manualLinks=manualLinks.filter(l=>l.a!==ctxId&&l.b!==ctxId);closeCtx();renderAll();};
+document.getElementById('ctx-meta').onclick=()=>{if(!ctxId)return;openMeta(ctxId);closeCtx();};
+
+document.querySelectorAll('.sw').forEach(sw=>{
+  sw.addEventListener('click',()=>{
+    pendBg=sw.dataset.bg;pendSk=sw.dataset.sk;
+    if(ctxId&&nodes[ctxId]){nodes[ctxId].bg=pendBg;nodes[ctxId].sk=pendSk;closeCtx();renderAll();}
+  });
+});
+document.getElementById('ctx-clr-branch').onclick=()=>{
+  if(!ctxId)return;
+  function applyBr(id){const n=nodes[id];if(n){n.bg=pendBg;n.sk=pendSk;}children(id).forEach(c=>applyBr(c));}
+  applyBr(ctxId);closeCtx();renderAll();
+};
+
+// ── meta panel ──
+function openMeta(id){
+  metaId=id;const n=nodes[id];if(!n)return;
+  document.getElementById('meta-title').textContent=n.lbl;
+  document.getElementById('mc').value=n.cost||'';
+  document.getElementById('ms').value=isoToInput(n.sd);
+  document.getElementById('me').value=isoToInput(n.ed);
+  document.getElementById('mh').value=n.mins?Math.floor(n.mins/60):'';
+  document.getElementById('mm').value=n.mins?(n.mins%60||''):'';
+  const info=document.getElementById('meta-info');
+  const ch=children(id);
+  if(ch.length){
+    const tc=sumCost(id),tm=sumMins(id),dates=allDates(id,[]).sort();
+    info.style.display='block';
+    info.innerHTML='<b>مجموع الفرع</b><br>💰 '+tc.toLocaleString()+(tm?'<br>⏱ '+fmtHrs(tm):'')+(dates.length>=2?'<br>📅 '+fmtD(dates[0])+'→'+fmtD(dates[dates.length-1]):'');
+  }else{info.style.display='none';}
+  document.getElementById('meta-overlay').style.display='block';
+  document.getElementById('meta-panel').classList.add('open');
+}
+function closeMeta(){document.getElementById('meta-overlay').style.display='none';document.getElementById('meta-panel').classList.remove('open');metaId=null;}
+document.getElementById('meta-cancel').onclick=closeMeta;
+document.getElementById('meta-overlay').onclick=closeMeta;
+document.getElementById('meta-save').onclick=()=>{
+  if(!metaId)return;const n=nodes[metaId];if(!n)return;
+  n.cost=parseNum(document.getElementById('mc').value);
+  n.sd=parseDate(document.getElementById('ms').value);
+  n.ed=parseDate(document.getElementById('me').value);
+  n.mins=Math.round(parseNum(document.getElementById('mh').value)*60+parseNum(document.getElementById('mm').value));
+  closeMeta();renderAll();
+};
+
+// ── summary ──
+function updateSummary(){
+  const card=document.getElementById('summary-card'),rs=roots();
+  if(!rs.length){card.style.display='none';return;}
+  const tc=rs.reduce((s,r)=>s+sumCost(r),0);
+  const tm=rs.reduce((s,r)=>s+sumMins(r),0);
+  const dates=rs.flatMap(r=>allDates(r,[])).sort();
+  card.style.display='block';
+  document.getElementById('sc-cost').textContent=tc>0?tc.toLocaleString():'—';
+  document.getElementById('sc-hrs').textContent=tm>0?fmtHrs(tm):'—';
+  document.getElementById('sc-dates').textContent=dates.length>=2?fmtD(dates[0])+' → '+fmtD(dates[dates.length-1]):dates.length===1?fmtD(dates[0]):'—';
+}
+
+// ── save / restore via clipboard ──
+const indEl=document.getElementById('save-indicator');
+const restoreBtn=document.getElementById('restore-btn');
+
+function scheduleSave(){clearTimeout(saveTimer);saveTimer=setTimeout(()=>{},500);}
+
+function getPayload(){
+  return JSON.stringify({nodes,edges,manualLinks,nid});
+}
+
+document.getElementById('copy-btn').onclick=async()=>{
+  try{
+    const txt=getPayload();
+    await navigator.clipboard.writeText(txt);
+    const btn=document.getElementById('copy-btn');
+    btn.textContent='✓ تم النسخ!';btn.style.background='#E1F5EE';btn.style.borderColor='#0F6E56';btn.style.color='#0F6E56';
+    setTimeout(()=>{btn.textContent='📋 نسخ البيانات';btn.style.background='';btn.style.borderColor='';btn.style.color='';},2000);
+  }catch(e){
+    // fallback: show textarea with data
+    showDataDialog(getPayload());
+  }
+};
+
+function showDataDialog(txt){
+  const ov=document.getElementById('data-overlay');
+  const ta=document.getElementById('data-ta');
+  ov.style.display='flex';ta.value=txt;ta.focus();ta.select();
+}
+
+restoreBtn.style.display='inline-block';
+document.getElementById('restore-btn').onclick=async()=>{
+  let txt='';
+  try{
+    txt=await navigator.clipboard.readText();
+  }catch(e){
+    // fallback: ask user to paste
+    showPasteDialog();
+    return;
+  }
+  applyPayload(txt);
+};
+
+function applyPayload(txt){
+  try{
+    const d=JSON.parse(txt.trim());
+    if(!d.nodes)throw new Error('بيانات غير صالحة');
+    nodes={};edges=d.edges||[];manualLinks=d.manualLinks||[];nid=d.nid||0;
+    Object.values(d.nodes).forEach(n=>{nodes[n.id]=n;});
+    renderAll();
+    const btn=document.getElementById('restore-btn');
+    btn.textContent='✓ تم الاسترجاع';
+    setTimeout(()=>{btn.textContent='↩ لصق واسترجاع';},2000);
+  }catch(e){alert('البيانات غير صالحة — تأكد أنك نسخت البيانات الصحيحة');}
+}
+
+function showPasteDialog(){
+  const ov=document.getElementById('paste-overlay');
+  ov.style.display='flex';
+  document.getElementById('paste-ta').focus();
+}
+
+// ── export / import ──
+document.getElementById('export-btn').onclick=()=>{
+  const txt=JSON.stringify({nodes,edges,manualLinks,nid},null,2);
+  // show in data dialog so user can copy/save manually
+  document.getElementById('data-ta').value=txt;
+  document.getElementById('data-overlay').style.display='flex';
+  // also try clipboard
+  navigator.clipboard.writeText(txt).catch(()=>{});
+};
+document.getElementById('import-trigger').onclick=()=>document.getElementById('fimp').click();
+document.getElementById('fimp').onchange=e=>{
+  const f=e.target.files[0];if(!f)return;
+  const r=new FileReader();
+  r.onload=ev=>{try{const d=JSON.parse(ev.target.result);nodes=d.nodes||{};edges=d.edges||[];manualLinks=d.manualLinks||[];nid=d.nid||0;renderAll();}catch{alert('ملف غير صالح');}};
+  r.readAsText(f);
+};
+
+// ── toolbar buttons ──
+document.getElementById('add-root-btn').onclick=addRoot;
+document.getElementById('auto-layout-btn').onclick=autoLayout;
+document.getElementById('link-btn').onclick=toggleLinkMode;
+document.getElementById('zoom-in-btn').onclick=()=>zoomBy(1.2);
+document.getElementById('zoom-out-btn').onclick=()=>zoomBy(0.8);
+document.getElementById('reset-zoom-btn').onclick=resetZoom;
+
+// close ctx on outside click
+document.addEventListener('click',e=>{if(!ctxEl.contains(e.target))closeCtx();});
+
+// paste dialog submit
+document.getElementById('paste-submit').onclick=()=>{
+  const txt=document.getElementById('paste-ta').value;
+  document.getElementById('paste-overlay').style.display='none';
+  applyPayload(txt);
+};
+document.getElementById('paste-cancel').onclick=()=>{document.getElementById('paste-overlay').style.display='none';};
+document.getElementById('data-close').onclick=()=>{document.getElementById('data-overlay').style.display='none';};
+
+// ── init ──
+(function init(){
+  mkNode('المشروع الرئيسي',200,60);
+  renderAll();
+  linkMode=false;
+  document.getElementById('link-btn').classList.remove('active');
+})();
+</script>
+</body>
+</html>
